@@ -1,0 +1,14 @@
+[package]
+name = "prompt-template-version"
+version = "0.1.0"
+edition = "2021"
+description = "Semver-pinned registry for LLM system prompts with optional JSON persistence"
+license = "MIT"
+repository = "https://github.com/MukundaKatta/prompt-template-version-rs"
+keywords = ["llm", "prompt", "versioning", "registry", "semver"]
+categories = ["api-bindings"]
+exclude = ["target/*", ".github/*", "*.log"]
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
