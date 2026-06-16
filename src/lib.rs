@@ -38,7 +38,11 @@ pub struct InvalidVersion {
 
 impl std::fmt::Display for InvalidVersion {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "not a valid MAJOR.MINOR.PATCH version: {:?}", self.version)
+        write!(
+            f,
+            "not a valid MAJOR.MINOR.PATCH version: {:?}",
+            self.version
+        )
     }
 }
 impl std::error::Error for InvalidVersion {}
@@ -127,10 +131,14 @@ impl From<serde_json::Error> for RegistryError {
 pub fn parse_semver(version: &str) -> Result<(u64, u64, u64), InvalidVersion> {
     let parts: Vec<&str> = version.split('.').collect();
     if parts.len() != 3 {
-        return Err(InvalidVersion { version: version.to_owned() });
+        return Err(InvalidVersion {
+            version: version.to_owned(),
+        });
     }
     let parse = |s: &str| {
-        s.parse::<u64>().map_err(|_| InvalidVersion { version: version.to_owned() })
+        s.parse::<u64>().map_err(|_| InvalidVersion {
+            version: version.to_owned(),
+        })
     };
     Ok((parse(parts[0])?, parse(parts[1])?, parse(parts[2])?))
 }
@@ -183,7 +191,14 @@ impl PromptVersion {
             .map(str::to_owned)
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| Self::hash_content(&content));
-        Some(PromptVersion { name, version, content, notes, created_at, content_sha256 })
+        Some(PromptVersion {
+            name,
+            version,
+            content,
+            notes,
+            created_at,
+            content_sha256,
+        })
     }
 }
 
@@ -261,11 +276,14 @@ impl PromptRegistry {
         set_default: bool,
     ) -> Result<PromptVersion, RegistryError> {
         parse_semver(version)?;
-        let entry = self.entries.entry(name.to_owned()).or_insert_with(|| Entry {
-            name: name.to_owned(),
-            versions: HashMap::new(),
-            default: None,
-        });
+        let entry = self
+            .entries
+            .entry(name.to_owned())
+            .or_insert_with(|| Entry {
+                name: name.to_owned(),
+                versions: HashMap::new(),
+                default: None,
+            });
         if entry.versions.contains_key(version) {
             return Err(RegistryError::AlreadyExists {
                 name: name.to_owned(),
@@ -292,7 +310,11 @@ impl PromptRegistry {
     pub fn set_default(&mut self, name: &str, version: &str) -> Result<(), RegistryError> {
         let entry = self.must_get_entry_mut(name)?;
         if !entry.versions.contains_key(version) {
-            return Err(VersionNotFound { name: name.to_owned(), version: version.to_owned() }.into());
+            return Err(VersionNotFound {
+                name: name.to_owned(),
+                version: version.to_owned(),
+            }
+            .into());
         }
         entry.default = Some(version.to_owned());
         self.maybe_save(name)?;
@@ -306,13 +328,15 @@ impl PromptRegistry {
         let entry = self.must_get_entry(name)?;
         let ver = match version {
             Some(v) => v.to_owned(),
-            None => entry.default.clone().unwrap_or_else(|| String::new()),
+            None => entry.default.clone().unwrap_or_default(),
         };
-        entry
-            .versions
-            .get(&ver)
-            .cloned()
-            .ok_or_else(|| VersionNotFound { name: name.to_owned(), version: ver }.into())
+        entry.versions.get(&ver).cloned().ok_or_else(|| {
+            VersionNotFound {
+                name: name.to_owned(),
+                version: ver,
+            }
+            .into()
+        })
     }
 
     /// Return the highest semver version (not necessarily the default).
@@ -320,7 +344,9 @@ impl PromptRegistry {
         let entry = self.must_get_entry(name)?;
         let mut vers: Vec<&str> = entry.versions.keys().map(String::as_str).collect();
         vers.sort_by_key(|v| parse_semver(v).unwrap_or((0, 0, 0)));
-        let top = vers.last().ok_or_else(|| PromptNotFound { name: name.to_owned() })?;
+        let top = vers.last().ok_or_else(|| PromptNotFound {
+            name: name.to_owned(),
+        })?;
         Ok(entry.versions[*top].clone())
     }
 
@@ -336,7 +362,9 @@ impl PromptRegistry {
     pub fn history(&self, name: &str) -> Result<Vec<PromptVersion>, RegistryError> {
         let entry = self.must_get_entry(name)?;
         let mut pvs: Vec<PromptVersion> = entry.versions.values().cloned().collect();
-        pvs.sort_by(|a, b| a.created_at.partial_cmp(&b.created_at).unwrap());
+        // `total_cmp` is used instead of `partial_cmp().unwrap()` so a NaN
+        // timestamp loaded from a malformed JSON file can never panic.
+        pvs.sort_by(|a, b| a.created_at.total_cmp(&b.created_at));
         Ok(pvs)
     }
 
@@ -349,10 +377,12 @@ impl PromptRegistry {
 
     pub fn default_version(&self, name: &str) -> Result<String, RegistryError> {
         let entry = self.must_get_entry(name)?;
-        entry
-            .default
-            .clone()
-            .ok_or_else(|| PromptNotFound { name: name.to_owned() }.into())
+        entry.default.clone().ok_or_else(|| {
+            PromptNotFound {
+                name: name.to_owned(),
+            }
+            .into()
+        })
     }
 
     pub fn contains(&self, name: &str) -> bool {
@@ -362,15 +392,21 @@ impl PromptRegistry {
     // ---- internals ----------------------------------------------------
 
     fn must_get_entry(&self, name: &str) -> Result<&Entry, RegistryError> {
-        self.entries
-            .get(name)
-            .ok_or_else(|| PromptNotFound { name: name.to_owned() }.into())
+        self.entries.get(name).ok_or_else(|| {
+            PromptNotFound {
+                name: name.to_owned(),
+            }
+            .into()
+        })
     }
 
     fn must_get_entry_mut(&mut self, name: &str) -> Result<&mut Entry, RegistryError> {
-        self.entries
-            .get_mut(name)
-            .ok_or_else(|| PromptNotFound { name: name.to_owned() }.into())
+        self.entries.get_mut(name).ok_or_else(|| {
+            PromptNotFound {
+                name: name.to_owned(),
+            }
+            .into()
+        })
     }
 
     fn maybe_save(&self, name: &str) -> Result<(), RegistryError> {
@@ -417,10 +453,13 @@ impl PromptRegistry {
                     }
                 }
             }
-            let mut entry = Entry { name: name.clone(), versions, default };
+            let mut entry = Entry {
+                name: name.clone(),
+                versions,
+                default,
+            };
             if entry.default.is_none() && !entry.versions.is_empty() {
-                let mut vers: Vec<&str> =
-                    entry.versions.keys().map(String::as_str).collect();
+                let mut vers: Vec<&str> = entry.versions.keys().map(String::as_str).collect();
                 vers.sort_by_key(|v| parse_semver(v).unwrap_or((0, 0, 0)));
                 entry.default = vers.last().map(|s| s.to_string());
             }
@@ -462,7 +501,9 @@ mod tests {
     #[test]
     fn register_basic() {
         let mut reg = make_reg();
-        let pv = reg.register("sys", "1.0.0", "You are helpful.", "", true).unwrap();
+        let pv = reg
+            .register("sys", "1.0.0", "You are helpful.", "", true)
+            .unwrap();
         assert_eq!(pv.name, "sys");
         assert_eq!(pv.version, "1.0.0");
         assert!(!pv.content_sha256.is_empty());
@@ -480,7 +521,9 @@ mod tests {
     fn register_duplicate_version() {
         let mut reg = make_reg();
         reg.register("sys", "1.0.0", "v1", "", true).unwrap();
-        let err = reg.register("sys", "1.0.0", "v1 again", "", true).unwrap_err();
+        let err = reg
+            .register("sys", "1.0.0", "v1 again", "", true)
+            .unwrap_err();
         assert!(matches!(err, RegistryError::AlreadyExists { .. }));
     }
 
@@ -506,14 +549,20 @@ mod tests {
     #[test]
     fn get_not_found() {
         let reg = make_reg();
-        assert!(matches!(reg.get("nope", None).unwrap_err(), RegistryError::PromptNotFound(_)));
+        assert!(matches!(
+            reg.get("nope", None).unwrap_err(),
+            RegistryError::PromptNotFound(_)
+        ));
     }
 
     #[test]
     fn get_version_not_found() {
         let mut reg = make_reg();
         reg.register("sys", "1.0.0", "v1", "", true).unwrap();
-        assert!(matches!(reg.get("sys", Some("9.9.9")).unwrap_err(), RegistryError::VersionNotFound(_)));
+        assert!(matches!(
+            reg.get("sys", Some("9.9.9")).unwrap_err(),
+            RegistryError::VersionNotFound(_)
+        ));
     }
 
     #[test]
@@ -627,8 +676,10 @@ mod tests {
 
         {
             let mut reg = PromptRegistry::with_storage(&dir).unwrap();
-            reg.register("sys", "1.0.0", "v1 content", "note", false).unwrap();
-            reg.register("sys", "1.1.0", "v2 content", "", true).unwrap();
+            reg.register("sys", "1.0.0", "v1 content", "note", false)
+                .unwrap();
+            reg.register("sys", "1.1.0", "v2 content", "", true)
+                .unwrap();
         }
         {
             let reg = PromptRegistry::with_storage(&dir).unwrap();
